@@ -29,7 +29,7 @@
 | T08 | Update Accounts page to correct API routes | 🔍 In Review | T07 |
 | T09 | Build Events page connected to API | 🔍 In Review | T07 |
 | T10 | Build Transactions page connected to API | 🔍 In Review | T07 |
-| T11 | Build NewEntry page connected to API | 🔲 Pending | T07 |
+| T11 | Build NewEntry page connected to API | 🔍 In Review | T07 |
 
 ---
 
@@ -119,7 +119,7 @@ account or event.
 
 **File:** `FinancialApp/Pages/NewEntry.razor`
 
-**Status:** 🔲 Pending
+**Status:** 🔍 In Review
 **Blocked by:** T07 (T05 done — posts to `api/transactions`)
 
 **Goal:** NewEntry.razor submits a new transaction through the API with all required fields.

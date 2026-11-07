@@ -1,152 +1,205 @@
-﻿@page "/newEntry"
-@inject IJSRuntime JSRuntime
+@page "/newEntry"
 @using System.Net.Http.Json
-@using FinancialApp.Data
 @using Financial.Shared
-@using Newtonsoft.Json
 @inject HttpClient Http
-@inject Microsoft.AspNetCore.Components.NavigationManager navigation
-<!--
-<style>
-.myHeader {
-    background-color: rgb(0, 0, 0);
-    color: white;
-    text-align: center;
-    position: relative;
-    
-  }
-  .myDiv {
-    border: 1px solid black;
-    max-width: 600px;
-    min-width: 460px;
-    
-  }
-  .cell-75per{
 
-      padding-left: 5%;
-      width: 50%;
-  }
-  .cell-25per{
-      padding-left: 5%;
-      width: 25%;
-  }
+<h3>New Entry</h3>
 
-</style>
-    -->
-@if (accounts == null)
+@if (error != null)
 {
-    <p><em>Loading...</em></p>
+    <div class="alert alert-danger" role="alert">@error</div>
 }
-else
+@if (saved != null)
 {
-    <div class="myDiv">
-        <h3 class="myHeader">New Entry</h3>
-        <div class="row">
-            <div class="cell-25per">
-                <p>Entry Date:</p>
-            </div>
-            <div class="cell-75per">
-                <input type="date" @bind="submission.SubmissionDate"/>
-            </div>
-        </div>
-        <div class="row">
-            <div class="cell-25per">
-                <p>Select Name:</p>
-            </div>
-            <div class="cell-75per">
-                <input id="AccountSelect" list="DataListAccounts" @onchange="@((args) => submission.FirstName = args.Value.ToString())"/>
-                <datalist class="col-4" id="DataListAccounts">
-                    @foreach (var account in accounts.AccountSummaries)
-                    {
-                        <option value="@account"></option>
-                    }
-                </datalist>
-            </div>
-        </div>
-        <div class="row">
-            <div class="cell-25per">
-                <p>Event:</p>
-            </div>
-            <div class="cell-75per">
-                <input id="EventSelect" list="EventHandle" @onchange="@((args) => submission.Event = args.Value.ToString())"/>
-                <datalist id="EventHandle">
-                @foreach (var event_record in accounts.EventSummaries)
-                {
-                    <option value="@event_record.EventName"></option>
-                    }
-                </datalist>
-            </div>
-        </div>
-        <div class="row">
-            <div class="cell-25per">
-                <p>Amount:</p>
-            </div>
-            <div class="cell-75per">
-                <input id="AmountEntry"  @bind="submission.Amount"/>
-            </div>
-        </div>
+    <div class="alert alert-success" role="status">@saved</div>
+}
 
-        <div class="row">
-            <div class="cell-75per">
-                <button @onclick="ProcessClick">Submit Entry</button>
-            </div>
-        </div>
-
+@if (accounts == null && error == null)
+{
+    <div class="spinner-border text-danger" role="status">
+        <span class="visually-hidden"></span>
     </div>
 }
+else if (accounts != null)
+{
+<div class="row">
+    <div class="col-md-6">
+        <form @onsubmit="Submit" @onsubmit:preventDefault>
+            <div class="form-group">
+                <label for="dateIncurred" class="control-label">Date</label>
+                <input id="dateIncurred" class="form-control" type="date" max="@DateTime.Today.ToString("yyyy-MM-dd")" @bind="record.DateIncurred" />
+            </div>
+            <div class="form-group">
+                <label for="method" class="control-label">Transaction Method</label>
+                <select id="method" class="form-control" @bind="record.TransactionMethod">
+                    @foreach (var item in Enum.GetValues<TransactionType>())
+                    {
+                        <option value="@item">@item</option>
+                    }
+                </select>
+            </div>
+            @if (record.TransactionMethod == TransactionType.Transfer)
+            {
+            <div class="form-group">
+                <label for="fromAccount" class="control-label">From Account</label>
+                <select id="fromAccount" class="form-control" @bind="fromAccountId">
+                    <option value="">--Please Select--</option>
+                    @foreach (var account in accounts)
+                    {
+                        <option value="@account.Id">@account.AccountName</option>
+                    }
+                </select>
+            </div>
+            }
+            <div class="form-group">
+                <label for="account" class="control-label">@(record.TransactionMethod == TransactionType.Transfer ? "To Account" : "Account")</label>
+                <select id="account" class="form-control" @bind="accountId">
+                    <option value="">--Please Select--</option>
+                    @foreach (var account in accounts)
+                    {
+                        <option value="@account.Id">@account.AccountName</option>
+                    }
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="event" class="control-label">Event (optional)</label>
+                <select id="event" class="form-control" @bind="record.EventId">
+                    <option value="">--None--</option>
+                    @foreach (var ev in events)
+                    {
+                        <option value="@ev.Id">@ev.EventName</option>
+                    }
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="direction" class="control-label">Direction</label>
+                <select id="direction" class="form-control" @bind="record.Direction">
+                    @foreach (var item in Enum.GetValues<DebitCreditType>())
+                    {
+                        <option value="@item">@item</option>
+                    }
+                </select>
+            </div>
+            <div class="form-group">
+                <label for="amount" class="control-label">Amount</label>
+                <input id="amount" class="form-control" type="number" step="0.01" min="0.01" @bind="record.Amount" />
+            </div>
+            @if (record.TransactionMethod == TransactionType.Check)
+            {
+            <div class="form-group">
+                <label for="checkNumber" class="control-label">Check Number</label>
+                <input id="checkNumber" class="form-control" @bind="record.CheckNumber" />
+            </div>
+            }
+            @if (record.TransactionMethod == TransactionType.DigitalPayment)
+            {
+            <div class="form-group">
+                <label for="digitalPaymentInfo" class="control-label">Payment Details</label>
+                <input id="digitalPaymentInfo" class="form-control" @bind="record.DigitalPaymentInfo" />
+            </div>
+            }
+            <div class="form-group">
+                <label for="description" class="control-label">Description</label>
+                <input id="description" class="form-control" @bind="record.Description" />
+            </div>
+            <button type="submit" class="btn btn-primary" disabled="@busy">Submit Entry</button>
+        </form>
+    </div>
+</div>
+}
+
 @code {
-    private AccountListing accounts;
-
-    bool confirmed;
-    public Entry submission = new Entry { SubmissionDate = DateTime.Today };
-    public Transaction Record;
-    
-
-    public List<String> Users = new List<String>() { "Adam", "Keith", "fred", "bob", "Austin" };
-    public List<String> ListEvents = new List<String>() { "Campout1", "Campout 2 ", "Campout 3", "Fundrais3 1", "Fundraise2" };
-
-
-    public async void ProcessClick()
-    {
-        Record = new Transaction();
-
-        if (submission.SubmissionDate > DateTime.Today)
-        {
-            await JSRuntime.InvokeAsync<bool>("alert", "Cannot submit date in future");
-            return;
-        }
-
-        Record.Amount = submission.Amount;
-
-
-        string output = "The following data has been submitted: \r\nDate: " + submission.SubmissionDate.Date.ToString("MM/dd/yyyy")
-                        + "\nName: " + submission.FirstName
-                        + "\nEvent: " + submission.Event
-                        + "\nAmount: " + Record.Amount
-                        + "\nID:    " + Record.Id;
-
-        if(await JSRuntime.InvokeAsync<bool>("confirm", output))
-        {   
-            Console.WriteLine(accounts.AccountSummaries);
-            AddTransaction();
-        }
-
-    }
+    private Transaction record = new() { DateIncurred = DateTime.Today };
+    private string accountId = "";
+    private string fromAccountId = "";
+    private List<Account> accounts;
+    private List<FinancialEvent> events;
+    private string error;
+    private string saved;
+    private bool busy;
 
     protected override async Task OnInitializedAsync()
     {
-        HttpResponseMessage response = await Http.GetAsync("api/accounts");
-        string responseBody = await response.Content.ReadAsStringAsync();
-        accounts = JsonConvert.DeserializeObject<AccountListing>(responseBody);
-
-
+        try
+        {
+            accounts = (await Http.GetFromJsonAsync<List<Account>>("api/GetAllAccounts") ?? new())
+                .OrderBy(a => a.AccountName).ToList();
+            events = (await Http.GetFromJsonAsync<List<FinancialEvent>>("api/events") ?? new())
+                .OrderBy(e => e.EventName).ToList();
+        }
+        catch (Exception ex)
+        {
+            accounts = null;
+            error = "Couldn't load accounts and events: " + ex.Message;
+        }
     }
 
-    protected async Task AddTransaction()
+    private async Task Submit()
     {
-        await Http.PutAsJsonAsync("api/transaction/", Record);
-        navigation.NavigateTo("/NewEntry");
-        
+        error = Validate();
+        saved = null;
+        if (error != null) return;
+
+        Fill();
+        busy = true;
+        try
+        {
+            var response = await Http.PostAsJsonAsync("api/transactions", record);
+            if (!response.IsSuccessStatusCode)
+            {
+                error = $"Couldn't save entry: {(int)response.StatusCode} {await response.Content.ReadAsStringAsync()}";
+                return;
+            }
+            saved = $"Saved {record.Direction.ToString().ToLower()} of {record.Amount:0.00} for {AccountName(accountId)}.";
+            // Keep the date for entering a batch; everything else starts fresh with a new id.
+            record = new() { DateIncurred = record.DateIncurred };
+            accountId = fromAccountId = "";
+        }
+        catch (Exception ex)
+        {
+            error = "Couldn't save entry: " + ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
     }
 
+    private string Validate()
+    {
+        if (record.DateIncurred.Date > DateTime.Today) return "The date can't be in the future.";
+        if (record.Amount <= 0) return "Enter an amount greater than zero.";
+        if (accountId == "") return "Pick an account.";
+        if (record.TransactionMethod == TransactionType.Transfer)
+        {
+            if (fromAccountId == "") return "Pick the account to transfer from.";
+            if (fromAccountId == accountId) return "The from and to accounts must be different.";
+        }
+        return null;
+    }
+
+    // Maps the picked account onto the model's three account fields, following TransactionService's
+    // balance rules: a transfer moves money From → To and skips the general account; anything else
+    // posts to the soft account (To) and its general account, or straight to a general account.
+    private void Fill()
+    {
+        var account = accounts.First(a => a.Id == accountId);
+        record.EventId = string.IsNullOrEmpty(record.EventId) ? null : record.EventId;
+        if (record.TransactionMethod == TransactionType.Transfer)
+        {
+            record.FromAccountId = fromAccountId;
+            record.ToAccountId = accountId;
+            record.GeneralAccountId = null;
+        }
+        else
+        {
+            record.FromAccountId = null;
+            record.ToAccountId = account.SoftAccount ? account.Id : null;
+            record.GeneralAccountId = account.SoftAccount ? account.GeneralAccountId : account.Id;
+        }
+        if (record.TransactionMethod != TransactionType.Check) record.CheckNumber = null;
+        if (record.TransactionMethod != TransactionType.DigitalPayment) record.DigitalPaymentInfo = null;
+    }
+
+    private string AccountName(string id) => accounts.FirstOrDefault(a => a.Id == id)?.AccountName;
 }
