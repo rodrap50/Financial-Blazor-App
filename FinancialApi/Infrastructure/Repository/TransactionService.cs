@@ -73,7 +73,8 @@ public class TransactionService(CosmosDbContext context) : ITransactionService
 
     // Sign rules carried over from the legacy AddAccountTransaction stored procedure: a credit adds to
     // the general and "to" accounts and subtracts from the "from" account; a debit is the reverse.
-    // Transfers don't move the general account. sign = -1 reverses a previously applied transaction.
+    // Transfers don't move the general account. The event (if any) moves like the general account, but
+    // transfers count toward it too. sign = -1 reverses a previously applied transaction.
     private async Task ApplyToBalancesAsync(Transaction transaction, int sign)
     {
         var amount = sign * (transaction.Direction == DebitCreditType.Credit ? transaction.Amount : -transaction.Amount);
@@ -82,6 +83,13 @@ public class TransactionService(CosmosDbContext context) : ITransactionService
             await AdjustBalanceAsync(transaction.GeneralAccountId, amount);
         await AdjustBalanceAsync(transaction.FromAccountId, -amount);
         await AdjustBalanceAsync(transaction.ToAccountId, amount);
+
+        if (!string.IsNullOrEmpty(transaction.EventId))
+        {
+            var fEvent = await context.Events.FindAsync(transaction.EventId)
+                         ?? throw new NotFoundException($"Event {transaction.EventId} not found");
+            fEvent.Balance += amount;
+        }
     }
 
     private async Task AdjustBalanceAsync(string accountId, decimal amount)
